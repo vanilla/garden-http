@@ -6,6 +6,8 @@
 
 namespace Garden\Http;
 
+use Garden\Http\Scheduler\CurlMultiScheduler;
+
 /**
  * Marker interface indicating that an {@link HttpHandlerInterface} implementation
  * is safe to use inside {@link HttpClient::concurrent()}.

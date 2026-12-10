@@ -99,6 +99,8 @@ try {
 
 You can run multiple HTTP requests concurrently using `HttpClient::concurrent()`. It uses PHP Fibers and `curl_multi` under the hood, so existing `HttpClient` subclasses, middleware, and multi-step request chains work without modification.
 
+See [how the scheduler works](src/Scheduler/README.md) for the transfer lifecycle and how nested batches share one cURL loop.
+
 ```php
 use Garden\Http\HttpClient;
 
@@ -115,7 +117,7 @@ $results = HttpClient::concurrent([
 $users = $results->get('users');
 ```
 
-`HttpClient::concurrent()` always runs all tasks to completion without throwing. Any exceptions thrown by individual tasks (including `HttpResponseException` when `setThrowExceptions(true)` is enabled) are captured on the returned `ConcurrentResult`:
+Ordinary task exceptions (including `HttpResponseException` when `setThrowExceptions(true)` is enabled) are captured on the returned `ConcurrentResult`. Scheduler failures throw rather than returning an incomplete result:
 
 ```php
 if ($results->isFailed('posts')) {

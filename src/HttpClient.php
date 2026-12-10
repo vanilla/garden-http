@@ -7,6 +7,8 @@
 
 namespace Garden\Http;
 
+use Garden\Http\Scheduler\CurlMultiScheduler;
+
 
 /**
  * Represents an client connection to a RESTful API.

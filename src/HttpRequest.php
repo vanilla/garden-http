@@ -7,6 +7,7 @@
 
 namespace Garden\Http;
 
+use Garden\Http\Scheduler\CurlMultiScheduler;
 use Garden\Http\Mocks\MockHttpHandler;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\UriInterface;

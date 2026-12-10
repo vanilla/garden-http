@@ -7,6 +7,8 @@
 
 namespace Garden\Http;
 
+use Garden\Http\Scheduler\CurlMultiScheduler;
+
 /**
  * A handler that uses cURL to send the request.
  */

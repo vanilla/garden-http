@@ -6,6 +6,7 @@
 
 namespace Garden\Http;
 
+use Garden\Http\Scheduler\CurlMultiScheduler;
 use Garden\SafeCurl\CurlHandler as SafeCurlHandle;
 use Garden\SafeCurl\Exception\InvalidURLException;
 use Garden\SafeCurl\SafeCurl;

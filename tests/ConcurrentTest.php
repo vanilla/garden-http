@@ -8,7 +8,7 @@ namespace Garden\Http\Tests;
 
 use Garden\Http\ConcurrentHttpHandlerInterface;
 use Garden\Http\ConcurrentResult;
-use Garden\Http\CurlMultiScheduler;
+use Garden\Http\Scheduler\CurlMultiScheduler;
 use Garden\Http\HttpClient;
 use Garden\Http\HttpHandlerInterface;
 use Garden\Http\HttpRequest;
@@ -429,6 +429,147 @@ class ConcurrentTest extends TestCase
 
         $this->assertSame(["x", "y", "after"], $outer->get("nested"));
         $this->assertSame("sibling", $outer->get("sibling"));
+    }
+
+    /**
+     * An inner chain can depend on an outer sibling that itself needs a cURL completion.
+     */
+    public function testNestedBatchMakesProgressAlongsideOuterSibling(): void
+    {
+        $transfer = static function (): void {
+            $ch = curl_init('file://' . __FILE__);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            self::assertNotFalse(CurlMultiScheduler::exec($ch));
+        };
+        $state = (object) ['ready' => false];
+        $results = HttpClient::concurrent([
+            'nested' => fn() => HttpClient::concurrent([
+                fn() => HttpClient::concurrent([
+                    function () use ($transfer, $state): bool {
+                        $transfer();
+                        $transfer();
+                        return $state->ready;
+                    },
+                ])->get(0),
+            ])->get(0),
+            'sibling' => function () use ($transfer, $state): void {
+                $transfer();
+                $state->ready = true;
+            },
+        ]);
+        self::assertTrue($results->get('nested'));
+    }
+
+    /**
+     * Reject a duplicate handle once without retrying it or dropping queued siblings.
+     */
+    public function testRejectedHandleFailsOnlyItsTask(): void
+    {
+        $ch = curl_init('file://' . __FILE__);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        $results = HttpClient::concurrent([
+            'owner' => fn() => CurlMultiScheduler::exec($ch),
+            'duplicate' => function () use ($ch): void {
+                if (CurlMultiScheduler::exec($ch) === false) {
+                    self::fail('A registration failure must not trigger a transport retry.');
+                }
+            },
+            'queued' => fn() => 42,
+        ], concurrency: 2);
+        self::assertInstanceOf(\RuntimeException::class, $results->getException('duplicate'));
+        self::assertSame(CURLM_ADDED_ALREADY, $results->getException('duplicate')->getCode());
+        self::assertSame(file_get_contents(__FILE__), $results->get('owner'));
+        self::assertSame(42, $results->get('queued'));
+    }
+
+    /**
+     * Simulate libcurl losing a registered transfer; never report an incomplete batch as successful.
+     */
+    public function testStoppedMultiAbortsBatchAndSchedulerCanBeReused(): void
+    {
+        $scheduler = new CurlMultiScheduler();
+        $nested = new CurlMultiScheduler();
+        $ch = curl_init('file://' . __FILE__);
+        try {
+            $scheduler->run([
+                fn() => $nested->run([
+                    fn() => CurlMultiScheduler::exec($ch),
+                    fn() => self::fail('Queued task should not start after a scheduler failure.'),
+                ], concurrency: 1),
+                function () use ($scheduler, $ch): void {
+                    $multi = (new \ReflectionProperty($scheduler, 'multiHandle'))->getValue($scheduler);
+                    curl_multi_remove_handle($multi, $ch);
+                },
+            ]);
+            self::fail('Expected a batch failure.');
+        } catch (\RuntimeException $ex) {
+            self::assertSame('libcurl stopped with unfinished transfers.', $ex->getMessage());
+        }
+        self::assertSame([42], $scheduler->run([fn() => 42])->all());
+        self::assertSame([43], $nested->run([fn() => 43])->all());
+    }
+
+    /**
+     * Direct callers cannot yield a handle unless the scheduler owns the current Fiber.
+     */
+    public function testExecRequiresSchedulerOwnedFiber(): void
+    {
+        $exec = fn() => CurlMultiScheduler::exec(curl_init());
+        $results = HttpClient::concurrent([fn() => (new \Fiber($exec))->start()]);
+        self::assertInstanceOf(\LogicException::class, $results->getException(0));
+
+        $this->expectException(\LogicException::class);
+        $exec();
+    }
+
+    /**
+     * Losing a recorded outcome must not produce a result that advertises a missing key.
+     */
+    public function testIncompleteBatchCannotReturnAResult(): void
+    {
+        $scheduler = new CurlMultiScheduler();
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('without an outcome for every task');
+        $scheduler->run([
+            fn() => null,
+            function () use ($scheduler): void {
+                (new \ReflectionProperty($scheduler, 'values'))->setValue($scheduler, []);
+            },
+        ]);
+    }
+
+    /**
+     * Aborting releases the scheduler's Fibers; an external owner delays finally until release.
+     */
+    public function testAbortCleanupFollowsFiberLifetime(): void
+    {
+        $state = (object) ['cleaned' => [], 'retained' => null];
+        $wait = static function (string $key) use ($state): void {
+            if ($key === 'retained') {
+                $state->retained = \Fiber::getCurrent();
+            }
+            try {
+                CurlMultiScheduler::exec(curl_init('file://' . __FILE__));
+            } finally {
+                $state->cleaned[] = $key;
+            }
+        };
+        $unsupported = $this->createMock(HttpHandlerInterface::class);
+        try {
+            HttpClient::concurrent([
+                fn() => $wait('ordinary'),
+                fn() => $wait('retained'),
+                fn() => CurlMultiScheduler::assertConcurrentHandler($unsupported),
+            ]);
+            self::fail('Expected the unsupported handler to abort the batch.');
+        } catch (\LogicException $ex) {
+            self::assertStringContainsString(ConcurrentHttpHandlerInterface::class, $ex->getMessage());
+        }
+
+        self::assertSame(['ordinary'], $state->cleaned);
+        self::assertTrue($state->retained->isSuspended());
+        $state->retained = null;
+        self::assertSame(['ordinary', 'retained'], $state->cleaned);
     }
 
     /**
