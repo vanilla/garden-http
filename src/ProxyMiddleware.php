@@ -41,7 +41,12 @@ class ProxyMiddleware implements MiddlewareInterface {
             $uri = $uri->withScheme("http");
         }
 
-        $requestUri = $uri->withHost($this->proxyHostname);
+        $parsedProxy = parse_url("http://{$this->proxyHostname}");
+        $proxyHost = $parsedProxy["host"] ?? $this->proxyHostname;
+        $requestUri = $uri->withHost($proxyHost);
+        if (isset($parsedProxy["port"])) {
+            $requestUri = $requestUri->withPort($parsedProxy["port"]);
+        }
 
         $request->setUrl($requestUri);
         $request->setHeader("Host", $originalUri->getHost());
