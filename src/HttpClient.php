@@ -247,6 +247,22 @@ class HttpClient {
     }
 
     /**
+     * Execute multiple callables concurrently, multiplexing cURL requests via curl_multi.
+     *
+     * Every task runs to completion and any thrown exceptions are captured in the returned
+     * {@link ConcurrentResult} rather than aborting sibling tasks.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     * @param array<TKey, callable(): TValue> $tasks Named or indexed callables to execute concurrently.
+     * @param positive-int|null $concurrency Maximum number of concurrent tasks, or null for unlimited.
+     * @return ConcurrentResult<TKey, TValue>
+     */
+    public static function concurrent(array $tasks, ?int $concurrency = 10): ConcurrentResult {
+        return (new CurlMultiScheduler())->run($tasks, $concurrency);
+    }
+
+    /**
      * Get the base URL of the API.
      *
      * @return string Returns the baseUrl.

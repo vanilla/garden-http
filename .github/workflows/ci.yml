@@ -20,7 +20,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                php-version: ["8.0", "8.1", "8.2"]
+                php-version: ["8.1", "8.2", "8.3"]
         steps:
             - uses: actions/checkout@v3
             - name: Installing PHP ${{ matrix.php-version }}
@@ -30,7 +30,7 @@ jobs:
             - name: Composer Install
               run: composer install -o
             - name: Start test server
-              run: php -S 0.0.0.0:8091 ./tests/test-server.php > /dev/null 2>&1 &
+              run: PHP_CLI_SERVER_WORKERS=8 php -S 0.0.0.0:8091 ./tests/test-server.php > /dev/null 2>&1 &
             - name: Waiting for server to start
               run: sleep 10s
             - name: PHPUnit

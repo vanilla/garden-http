@@ -78,4 +78,21 @@ $app->get("/basic-protected/{user}/{password}", function (ServerRequest $request
     return $response->withJson(["message" => "You are in."]);
 });
 
+$app->get("/delay/{ms}", function (ServerRequest $request, Response $response, array $args) {
+    $ms = max(0, min(5000, (int) $args["ms"]));
+    usleep($ms * 1000);
+    return $response->withJson([
+        "delayedMs" => $ms,
+        "query" => $request->getQueryParams(),
+    ]);
+});
+
+$app->any("/status/{code}", function (ServerRequest $request, Response $response, array $args) {
+    $code = (int) $args["code"];
+    return $response->withStatus($code)->withJson([
+        "status" => $code,
+        "message" => "Status {$code}",
+    ]);
+});
+
 $app->run();

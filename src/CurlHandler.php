@@ -23,6 +23,10 @@ class CurlHandler implements HttpHandlerInterface {
      * @return resource cURL handle
      */
     protected function getCurlHandle(HttpRequest $request) {
+        if (CurlMultiScheduler::isActive()) {
+            return curl_init();
+        }
+
         if ($this->curl === null) {
             $this->curl = curl_init();
         } elseif (!$request->hasHeader('connection') || strcasecmp($request->getHeader('connection'), 'close') === 0) {
@@ -131,6 +135,10 @@ class CurlHandler implements HttpHandlerInterface {
      * @return HttpResponse Returns an {@link RestResponse} object with the information from the request
      */
     protected function execCurl($ch) {
+        if (CurlMultiScheduler::isActive()) {
+            return CurlMultiScheduler::exec($ch);
+        }
+
         $response = curl_exec($ch);
 
         return $response;
@@ -179,15 +187,22 @@ class CurlHandler implements HttpHandlerInterface {
      */
     public function send(HttpRequest $request): HttpResponse {
         $ch = $this->createCurl($request);
-        $curlResponse = $this->execCurl($ch);
-        $response = $this->decodeCurlResponse($ch, $curlResponse);
+        try {
+            $curlResponse = $this->execCurl($ch);
+            $response = $this->decodeCurlResponse($ch, $curlResponse);
+        } finally {
+            if ($ch !== $this->curl) {
+                curl_close($ch);
+            }
+        }
         $response->setRequest($request);
         $request->setResponse($response);
 
-        if (!$request->hasHeader('connection')
+        if ($ch === $this->curl && (
+            !$request->hasHeader('connection')
             || strcasecmp($request->getHeader('connection'), 'close') === 0
             || strcasecmp($response->getHeader('connection'), 'close') === 0
-        ) {
+        )) {
             $this->closeConnection();
         }
 
