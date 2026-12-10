@@ -6,9 +6,11 @@
 
 namespace Garden\Http\Tests;
 
+use Garden\Http\ConcurrentHttpHandlerInterface;
 use Garden\Http\ConcurrentResult;
 use Garden\Http\CurlMultiScheduler;
 use Garden\Http\HttpClient;
+use Garden\Http\HttpHandlerInterface;
 use Garden\Http\HttpRequest;
 use Garden\Http\HttpResponse;
 use Garden\Http\HttpResponseException;
@@ -547,5 +549,87 @@ class ConcurrentTest extends TestCase
         $this->assertFalse($second->has("fail"));
         $this->assertFalse($second->hasExceptions());
         $this->assertSame(["b" => 2], $second->all());
+    }
+
+    /**
+     * Handlers that do not implement ConcurrentHttpHandlerInterface cause HttpClient::concurrent() to throw.
+     */
+    public function testNonConcurrentHandlerThrows(): void
+    {
+        $called = false;
+        $handler = new class($called) implements HttpHandlerInterface {
+            private bool $called;
+
+            public function __construct(bool &$called)
+            {
+                $this->called = &$called;
+            }
+
+            public function send(HttpRequest $request): HttpResponse
+            {
+                $this->called = true;
+                return new HttpResponse(200, [], "ok");
+            }
+        };
+
+        $client = new HttpClient("http://0.0.0.0:8091", $handler);
+
+        try {
+            HttpClient::concurrent([
+                "bad" => fn() => $client->get("/echo"),
+            ]);
+            $this->fail("Expected LogicException when using a non-concurrent HttpHandler.");
+        } catch (\LogicException $ex) {
+            $this->assertStringContainsString(ConcurrentHttpHandlerInterface::class, $ex->getMessage());
+            $this->assertFalse($called, "Unsupported handler's send() should not have been invoked.");
+        }
+    }
+
+    /**
+     * Even if a task catches Throwable around the request, HttpClient::concurrent() still throws for unsupported handlers.
+     */
+    public function testNonConcurrentHandlerThrowsEvenWhenTaskCatchesThrowable(): void
+    {
+        $handler = new class implements HttpHandlerInterface {
+            public function send(HttpRequest $request): HttpResponse
+            {
+                return new HttpResponse(200, [], "ok");
+            }
+        };
+
+        $client = new HttpClient("http://0.0.0.0:8091", $handler);
+
+        $this->expectException(\LogicException::class);
+        HttpClient::concurrent([
+            "swallowed" => function () use ($client) {
+                try {
+                    return $client->get("/echo");
+                } catch (\Throwable $e) {
+                    return "swallowed";
+                }
+            },
+        ]);
+    }
+
+    /**
+     * Custom handlers implementing ConcurrentHttpHandlerInterface are allowed in HttpClient::concurrent().
+     */
+    public function testCustomConcurrentHandlerIsAllowed(): void
+    {
+        $handler = new class implements ConcurrentHttpHandlerInterface {
+            public function send(HttpRequest $request): HttpResponse
+            {
+                return new HttpResponse(200, ["Content-Type" => "application/json"], json_encode(["path" => $request->getUri()->getPath()]));
+            }
+        };
+
+        $client = new HttpClient("https://example.test", $handler);
+        $results = HttpClient::concurrent([
+            "a" => fn() => $client->get("/one")->getBody(),
+            "b" => fn() => $client->get("/two")->getBody(),
+        ]);
+
+        $this->assertSame(["path" => "/one"], $results->get("a"));
+        $this->assertSame(["path" => "/two"], $results->get("b"));
     }
 }

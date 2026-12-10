@@ -273,7 +273,13 @@ This middleware calculates a new authorization header for each request and then 
 
 ## The HttpHandlerInterface
 
-In Garden HTTP, requests are executed with an HTTP handler. The currently included default handler executes requests with cURL. However, you can implement the the `HttpHandlerInterface` however you want and completely change the way requests are handled. The interface includes only one method:
+In Garden HTTP, requests are executed with an HTTP handler. The following handlers are included out of the box:
+
+- `CurlHandler` (default): Executes requests using cURL.
+- `SafeCurlHttpHandler`: Extends `CurlHandler` and wraps requests with `vanilla/safecurl` to protect against SSRF.
+- `Mocks\MockHttpHandler`: In-memory handler for mocking requests and responses in tests.
+
+You can also implement `HttpHandlerInterface` yourself to customize how requests are handled. The interface includes only one method:
 
 ```php
 public function send(HttpRequest $request): HttpResponse;
@@ -283,9 +289,13 @@ The method is supposed to transform a request into a response. To use it, just p
 
 You can also use your custom handler with the `HttpClient`. Just pass it to the constructor:
 
-```json
+```php
 $api = new HttpClient('https://example.com', new CustomHandler());
 ```
+
+### Concurrent Handlers
+
+Handlers used inside `HttpClient::concurrent()` must implement the `ConcurrentHttpHandlerInterface` marker interface (otherwise `HttpClient::concurrent()` will throw a `\LogicException`). All built-in handlers implement this interface. See `ConcurrentHttpHandlerInterface` for the requirements custom implementations must uphold.
 
 ## Inspecting requests and responses
 

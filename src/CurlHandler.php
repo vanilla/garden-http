@@ -10,7 +10,7 @@ namespace Garden\Http;
 /**
  * A handler that uses cURL to send the request.
  */
-class CurlHandler implements HttpHandlerInterface {
+class CurlHandler implements ConcurrentHttpHandlerInterface {
     /**
      * @var resource|\CurlHandle cURL handle to be (re)used
      */

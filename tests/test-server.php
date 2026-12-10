@@ -95,4 +95,9 @@ $app->any("/status/{code}", function (ServerRequest $request, Response $response
     ]);
 });
 
+$app->get("/redirect", function (ServerRequest $request, Response $response) {
+    $target = $request->getQueryParams()["to"] ?? "http://127.0.0.1:8091/echo";
+    return $response->withHeader("Location", $target)->withStatus(302);
+});
+
 $app->run();

@@ -154,6 +154,8 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
             $executor = MockHttpHandler::getMock();
         }
 
+        CurlMultiScheduler::assertConcurrentHandler($executor);
+
         $response = $executor->send($this);
 
         return $response;

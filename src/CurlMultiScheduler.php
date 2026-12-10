@@ -59,6 +59,8 @@ class CurlMultiScheduler
 
     private int $nextIndex = 0;
 
+    private ?\LogicException $fatalError = null;
+
     /**
      * Whether the currently executing code is inside a Fiber owned by the active scheduler.
      *
@@ -77,6 +79,30 @@ class CurlMultiScheduler
 
         $top = self::$stack[array_key_last(self::$stack)];
         return isset($top->activeFibers[spl_object_id($fiber)]);
+    }
+
+    /**
+     * Ensure an HTTP handler supports concurrent execution when called inside an active scheduler.
+     *
+     * @param HttpHandlerInterface $handler
+     * @throws \LogicException If called inside {@link HttpClient::concurrent()} with a handler that does not implement {@link ConcurrentHttpHandlerInterface}.
+     */
+    public static function assertConcurrentHandler(HttpHandlerInterface $handler): void
+    {
+        if (!self::isActive() || $handler instanceof ConcurrentHttpHandlerInterface) {
+            return;
+        }
+
+        $top = self::$stack[array_key_last(self::$stack)];
+        $ex = new \LogicException(
+            sprintf(
+                "HTTP handler %s does not implement %s and cannot be used inside HttpClient::concurrent().",
+                get_class($handler),
+                ConcurrentHttpHandlerInterface::class
+            )
+        );
+        $top->fatalError = $ex;
+        throw $ex;
     }
 
     /**
@@ -111,6 +137,7 @@ class CurlMultiScheduler
         $this->exceptions = [];
         $this->pendingKeys = array_keys($tasks);
         $this->nextIndex = 0;
+        $this->fatalError = null;
 
         $this->multiHandle = curl_multi_init();
         // Push onto the active stack so CurlHandler::isActive() routes cURL calls from
@@ -183,6 +210,7 @@ class CurlMultiScheduler
             }
             $this->handles = [];
             $this->activeFibers = [];
+            $this->fatalError = null;
             curl_multi_close($this->multiHandle);
             $this->multiHandle = null;
         }
@@ -235,10 +263,17 @@ class CurlMultiScheduler
         try {
             $yielded = $start ? $fiber->start() : $fiber->resume($resumeValue);
         } catch (\Throwable $ex) {
+            if ($ex === $this->fatalError) {
+                throw $ex;
+            }
             // Capture the exception per key so sibling tasks keep running.
             unset($this->activeFibers[spl_object_id($fiber)]);
             $this->exceptions[$key] = $ex;
             return;
+        }
+
+        if ($this->fatalError !== null) {
+            throw $this->fatalError;
         }
 
         if ($fiber->isTerminated()) {
