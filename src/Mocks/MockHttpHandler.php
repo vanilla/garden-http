@@ -7,7 +7,7 @@
 
 namespace Garden\Http\Mocks;
 
-use Garden\Http\HttpHandlerInterface;
+use Garden\Http\ConcurrentHttpHandlerInterface;
 use Garden\Http\HttpRequest;
 use Garden\Http\HttpResponse;
 use PHPUnit\Framework\Assert;
@@ -15,7 +15,7 @@ use PHPUnit\Framework\Assert;
 /**
  * Handler for mock http requests. Never makes any actual network requests.
  */
-class MockHttpHandler implements HttpHandlerInterface {
+class MockHttpHandler implements ConcurrentHttpHandlerInterface {
 
     use MockHttpRequestTrait;
 

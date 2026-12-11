@@ -7,6 +7,7 @@
 
 namespace Garden\Http;
 
+use Garden\Http\Scheduler\CurlMultiScheduler;
 use Garden\Http\Mocks\MockHttpHandler;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\UriInterface;
@@ -153,6 +154,8 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
         if (MockHttpHandler::getMock() !== null) {
             $executor = MockHttpHandler::getMock();
         }
+
+        CurlMultiScheduler::assertConcurrentHandler($executor);
 
         $response = $executor->send($this);
 

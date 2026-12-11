@@ -11,7 +11,7 @@ that you use regularly.
 
 ## Installation
 
-*Garden HTTP requires PHP 7.4 or higher and libcurl*
+*Garden HTTP requires PHP 8.1 or higher and libcurl*
 
 Garden HTTP is [PSR-4](https://github.com/php-fig/fig-standards/blob/master/accepted/PSR-4-autoloader.md) compliant and can be installed using [composer](//getcomposer.org). Just add `vanilla/garden-http` to your composer.json.
 
@@ -76,7 +76,7 @@ try {
 } catch (\Garden\Http\HttpResponseException $ex) {
     // Request POST /some/path failed with a response code of 501 and a custom message of "Some error occured."
     $ex->getMessage();
-    
+
     // [
     //      "request" => [
     //          'url' => '/some/path',
@@ -89,10 +89,47 @@ try {
     //      ]
     // ]
     $ex->getContext();
-    
+
     // It's serializable too.
     json_encode($ex);
 }
+```
+
+## Concurrent Requests
+
+You can run multiple HTTP requests concurrently using `HttpClient::concurrent()`. It uses PHP Fibers and `curl_multi` under the hood, so existing `HttpClient` subclasses, middleware, and multi-step request chains work without modification.
+
+See [how the scheduler works](src/Scheduler/README.md) for the transfer lifecycle and how nested batches share one cURL loop.
+
+```php
+use Garden\Http\HttpClient;
+
+$results = HttpClient::concurrent([
+    'users' => fn() => $api->get('/users'),
+    'posts' => fn() => $api->get('/posts'),
+    'chain' => function () use ($api) {
+        $token = $api->post('/token')['token'];
+        return $api->get('/me', [], ['Authorization' => "Bearer $token"]);
+    },
+], concurrency: 10);
+
+// Fetch individual results by key.
+$users = $results->get('users');
+```
+
+Ordinary task exceptions (including `HttpResponseException` when `setThrowExceptions(true)` is enabled) are captured on the returned `ConcurrentResult`. Scheduler failures throw rather than returning an incomplete result:
+
+```php
+if ($results->isFailed('posts')) {
+    $exception = $results->getException('posts');
+}
+
+// Re-throws the captured exception if 'posts' failed:
+$posts = $results->get('posts');
+
+// Or inspect all successful values / exceptions separately:
+$values = $results->getValues();
+$exceptions = $results->getExceptions();
 ```
 
 ## Basic Authentication
@@ -195,13 +232,13 @@ Middleware is a callable that accepts two arguments: an `HttpRequest` object, an
 function (HttpRequest $request, callable $next): HttpResponse {
     // Do something to the request.
     $request->setHeader('X-Foo', '...');
-    
+
     // Call the next middleware to get the response.
     $response = $next($request);
-    
+
     // Do something to the response.
     $response->setHeader('Cache-Control', 'public, max-age=31536000');
-    
+
     return $response;
 }
 ```
@@ -238,7 +275,13 @@ This middleware calculates a new authorization header for each request and then 
 
 ## The HttpHandlerInterface
 
-In Garden HTTP, requests are executed with an HTTP handler. The currently included default handler executes requests with cURL. However, you can implement the the `HttpHandlerInterface` however you want and completely change the way requests are handled. The interface includes only one method:
+In Garden HTTP, requests are executed with an HTTP handler. The following handlers are included out of the box:
+
+- `CurlHandler` (default): Executes requests using cURL.
+- `SafeCurlHttpHandler`: Extends `CurlHandler` and wraps requests with `vanilla/safecurl` to protect against SSRF.
+- `Mocks\MockHttpHandler`: In-memory handler for mocking requests and responses in tests.
+
+You can also implement `HttpHandlerInterface` yourself to customize how requests are handled. The interface includes only one method:
 
 ```php
 public function send(HttpRequest $request): HttpResponse;
@@ -248,9 +291,13 @@ The method is supposed to transform a request into a response. To use it, just p
 
 You can also use your custom handler with the `HttpClient`. Just pass it to the constructor:
 
-```json
+```php
 $api = new HttpClient('https://example.com', new CustomHandler());
 ```
+
+### Concurrent Handlers
+
+Handlers used inside `HttpClient::concurrent()` must implement the `ConcurrentHttpHandlerInterface` marker interface (otherwise `HttpClient::concurrent()` will throw a `\LogicException`). All built-in handlers implement this interface. See `ConcurrentHttpHandlerInterface` for the requirements custom implementations must uphold.
 
 ## Inspecting requests and responses
 
@@ -310,10 +357,10 @@ $mockHttp
         "https://domain.com/some/url",
         ["json" => "here"]
     )
-    
+
     // Wildcards
     // Wildcards match with lower priority than explicitly matching requests.
-    
+
     // Explicit wildcard hostname.
     ->addMockRequest("https://*/some/path", MockResponse::success())
     // Implied wildcard hostname.
@@ -331,7 +378,7 @@ $mockHttp->mockMulti([
 ]);
 ```
 
-### Response Sequences 
+### Response Sequences
 
 Anywhere you can use a mocked `HttpResponse` you can also use a `MockHttpSequence`.
 
