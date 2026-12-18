@@ -13,40 +13,50 @@ use Garden\Http\Scheduler\CurlMultiScheduler;
  * A handler that uses cURL to send the request.
  */
 class CurlHandler implements ConcurrentHttpHandlerInterface {
-    /**
-     * @var resource|\CurlHandle cURL handle to be (re)used
-     */
-    protected $curl = null;
+    /** cURL handle to be (re)used. */
+    protected ?\CurlHandle $curl = null;
 
     /**
-     * Gets a cURL resource for this request
+     * Gets a cURL handle for this request.
      *
      * @param HttpRequest $request
-     * @return resource cURL handle
+     * @return \CurlHandle Returns a cURL handle ready to be configured.
      */
-    protected function getCurlHandle(HttpRequest $request) {
+    protected function getCurlHandle(HttpRequest $request): \CurlHandle {
         if (CurlMultiScheduler::isActive()) {
-            return curl_init();
+            return $this->initCurlHandle();
         }
 
-        if ($this->curl === null) {
-            $this->curl = curl_init();
-        } elseif (!$request->hasHeader('connection') || strcasecmp($request->getHeader('connection'), 'close') === 0) {
-            // we have a reusable curl instance, but this request doesn't want to be shared. Discard it and make a new one
-            $this->curl = curl_init();
+        if ($this->curl === null || !$request->hasHeader('connection') || strcasecmp($request->getHeader('connection'), 'close') === 0) {
+            // We have a reusable curl instance, but this request doesn't want to be shared. Discard it and make a new one.
+            $this->curl = $this->initCurlHandle();
         }
 
         return $this->curl;
     }
 
     /**
-     * Create the cURL resource that represents this request.
+     * Initialize a new cURL handle.
      *
-     * @param HttpRequest $request The request to create the cURL resource for.
-     * @return resource Returns the cURL resource.
+     * @return \CurlHandle Returns the new handle.
+     * @throws \RuntimeException If cURL initialization fails.
+     */
+    private function initCurlHandle(): \CurlHandle {
+        $handle = curl_init();
+        if ($handle === false) {
+            throw new \RuntimeException('Failed to initialize cURL handle.');
+        }
+        return $handle;
+    }
+
+    /**
+     * Create the cURL handle that represents this request.
+     *
+     * @param HttpRequest $request The request to create the cURL handle for.
+     * @return \CurlHandle Returns the cURL handle.
      * @see curl_init(), curl_setopt(), curl_exec()
      */
-    protected function createCurl(HttpRequest $request) {
+    protected function createCurl(HttpRequest $request): \CurlHandle {
         $ch = $this->getCurlHandle($request);
 
         // Add the body first so we can calculate a content length.
@@ -54,10 +64,14 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
         if ($request->getMethod() === HttpRequest::METHOD_HEAD) {
             curl_setopt($ch, CURLOPT_NOBODY, true);
         } elseif ($request->getMethod() !== HttpRequest::METHOD_GET) {
+            /**
+             * @psalm-suppress TaintedHeader
+             * HTTP client sends the caller-supplied request method by design.
+             */
             curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $request->getMethod());
 
             $body = $this->makeCurlBody($request);
-            if ($body) {
+            if ($body !== false && $body !== '' && $body !== []) {
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
             }
         }
@@ -84,12 +98,21 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
             $request->getProtocolVersion() == '1.0' ? CURL_HTTP_VERSION_1_0 : CURL_HTTP_VERSION_1_1
         );
 
+        /**
+         * @psalm-suppress TaintedSSRF
+         * @psalm-suppress TaintedFile
+         * HTTP client fetches caller-supplied URLs by design.
+         */
         curl_setopt($ch, CURLOPT_URL, $request->getUrl());
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_TIMEOUT, $request->getTimeout());
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $request->getConnectTimeout());
         curl_setopt($ch, CURLOPT_MAXREDIRS, 10);
+        /**
+         * @psalm-suppress TaintedHeader
+         * HTTP client sends caller-supplied headers by design.
+         */
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         curl_setopt($ch, CURLOPT_HEADER, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $request->getVerifyPeer());
@@ -110,13 +133,13 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
      * Convert the request body into a format suitable to be passed to curl.
      *
      * @param HttpRequest $request The request to turn into the cURL body.
-     * @return string|array Returns the curl body.
+     * @return array|false|string Returns the curl body.
      */
     protected function makeCurlBody(HttpRequest $request) {
         $body = $request->getBody();
 
         if (is_string($body)) {
-            return (string)$body;
+            return $body;
         }
 
         $contentType = $request->getHeader('Content-Type');
@@ -132,38 +155,42 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
      *
      * This method just calls `curl_exec()` and returns the result. It is meant to stay this way for easier subclassing.
      *
-     * @param resource $ch The curl handle to execute.
-     * @return HttpResponse Returns an {@link RestResponse} object with the information from the request
+     * @param \CurlHandle $ch The curl handle to execute.
+     * @return string|false|HttpResponse Returns the raw response string, false on transport failure,
+     * or an error {@link HttpResponse} constructed by a subclass handler.
      */
-    protected function execCurl($ch) {
+    protected function execCurl(\CurlHandle $ch): string|false|HttpResponse {
         if (CurlMultiScheduler::isActive()) {
             return CurlMultiScheduler::exec($ch);
         }
 
-        $response = curl_exec($ch);
-
-        return $response;
+        $result = curl_exec($ch);
+        return is_string($result) ? $result : false;
     }
 
     /**
      * Closes the cURL handle.
      */
-    public function closeConnection() {
+    public function closeConnection(): void {
         $this->curl = null;
     }
 
     /**
-     * Decode a curl response and turn it into
+     * Decode a curl response and turn it into an {@link HttpResponse}.
      *
-     * @param $ch
-     * @param $response
+     * @param \CurlHandle $ch The curl handle.
+     * @param string|false|HttpResponse $response Either a raw response or an already-constructed HttpResponse.
      * @return HttpResponse
      */
-    protected function decodeCurlResponse($ch, $response): HttpResponse {
+    protected function decodeCurlResponse(\CurlHandle $ch, string|false|HttpResponse $response): HttpResponse {
+        if ($response instanceof HttpResponse) {
+            return $response;
+        }
+
         // Split the full response into its headers and body
         $info = curl_getinfo($ch);
         $code = $info["http_code"];
-        if ($response) {
+        if (is_string($response) && $response !== '') {
             $header_size = $info["header_size"];
             $rawHeaders = substr($response, 0, $header_size);
             $status = null;
@@ -182,6 +209,7 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
     /**
      * {@inheritdoc}
      */
+    #[\Override]
     public function send(HttpRequest $request): HttpResponse {
         $ch = $this->createCurl($request);
         $curlResponse = $this->execCurl($ch);

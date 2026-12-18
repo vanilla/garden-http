@@ -15,7 +15,7 @@ use Garden\SafeCurl\UrlValidator;
 /**
  * HTTP handler utilizing SafeCurl to protect against SSRF while supporting concurrent execution.
  */
-class SafeCurlHttpHandler extends CurlHandler
+final class SafeCurlHttpHandler extends CurlHandler
 {
     /** @var bool Should location headers be followed? */
     private bool $followLocation = true;
@@ -45,7 +45,8 @@ class SafeCurlHttpHandler extends CurlHandler
      * @param \CurlHandle $ch The curl handle to execute.
      * @return string|false|HttpResponse Raw response string, false on transport failure, or an error {@link HttpResponse}.
      */
-    protected function execCurl($ch)
+    #[\Override]
+    protected function execCurl(\CurlHandle $ch): string|false|HttpResponse
     {
         $url = curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $safeCurlHandle = new class($ch) extends SafeCurlHandle {
@@ -57,6 +58,7 @@ class SafeCurlHttpHandler extends CurlHandler
                 $this->ch = $ch;
             }
 
+            #[\Override]
             public function execute()
             {
                 if (CurlMultiScheduler::isActive()) {
@@ -87,10 +89,14 @@ class SafeCurlHttpHandler extends CurlHandler
                     "trace" => $this->debug ? $e->getTraceAsString() : null,
                 ]),
             ];
-            $response = new HttpResponse(500, ["content-type" => "application/json"], json_encode($responseBody));
+            $responseJson = json_encode($responseBody);
+            $response = new HttpResponse(500, ["content-type" => "application/json"], $responseJson === false ? '' : $responseJson);
         }
 
-        return $response;
+        if (is_string($response) || $response instanceof HttpResponse) {
+            return $response;
+        }
+        return false;
     }
 
     /**
@@ -100,7 +106,8 @@ class SafeCurlHttpHandler extends CurlHandler
      * @param string|false|HttpResponse $response Either a raw response or an already-constructed HttpResponse.
      * @return HttpResponse
      */
-    protected function decodeCurlResponse($ch, $response): HttpResponse
+    #[\Override]
+    protected function decodeCurlResponse(\CurlHandle $ch, string|false|HttpResponse $response): HttpResponse
     {
         if ($response instanceof HttpResponse) {
             return $response;

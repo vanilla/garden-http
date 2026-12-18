@@ -14,7 +14,7 @@ use Monolog\Utils;
 /**
  * An exception that occurs when there is a non 2xx response.
  */
-class HttpResponseException extends ContextException implements \JsonSerializable {
+final class HttpResponseException extends ContextException implements \JsonSerializable {
     /**
      * @var HttpResponse
      */
@@ -43,9 +43,9 @@ class HttpResponseException extends ContextException implements \JsonSerializabl
      *
      * This is a convenience method that returns the request from the response property.
      *
-     * @return HttpRequest
+     * @return HttpRequest|null
      */
-    public function getRequest(): HttpRequest {
+    public function getRequest(): ?HttpRequest {
         return $this->response->getRequest();
     }
 
@@ -61,12 +61,13 @@ class HttpResponseException extends ContextException implements \JsonSerializabl
     /**
      * @return array
      */
+    #[\Override]
     public function jsonSerialize(): array {
         $result = [
             'message' => $this->getMessage(),
-            'status' => (int) $this->getHttpStatusCode(),
+            'status' => $this->getHttpStatusCode(),
             'class' => get_class($this),
-            'code' => (int) $this->getCode(),
+            'code' => $this->getCode(),
         ] + $this->getContext();
         return $result;
     }

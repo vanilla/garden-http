@@ -13,12 +13,12 @@ use Garden\Http\HttpResponse;
 /**
  * Request object to hold an expected response for a mock request.
  */
-class MockRequest {
+final class MockRequest {
 
     /** @var HttpRequest */
     private $request;
 
-    /** @var HttpResponse|MockResponseSequence */
+    /** @var HttpResponse|MockResponseSequence|callable(HttpRequest): HttpResponse */
     private $response;
 
     /** @var int */
@@ -28,7 +28,7 @@ class MockRequest {
      * DI.
      *
      * @param HttpRequest|string $request
-     * @param HttpResponse|string|array|null|callable(HttpRequest): HttpResponse $response
+     * @param HttpResponse|MockResponseSequence|string|array|null|callable(HttpRequest): HttpResponse $response
      */
     public function __construct($request, $response = null) {
         if ($request === "*") {
@@ -43,7 +43,7 @@ class MockRequest {
         }
 
         $ownUrlParts = parse_url($request->getUrl());
-        if (empty($ownUrlParts['host'])) {
+        if (($ownUrlParts['host'] ?? '') === '') {
             // Add a wildcard.
             $request->setUrl("https://*" . $request->getUrl());
         }
@@ -162,7 +162,7 @@ class MockRequest {
         } elseif ($response instanceof MockResponseSequence) {
             return $response->take() ?? MockResponse::notFound();
         } else {
-            return $this->response;
+            return $response;
         }
     }
 

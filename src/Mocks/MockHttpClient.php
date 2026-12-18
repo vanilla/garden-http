@@ -14,7 +14,7 @@ use Garden\Http\HttpResponse;
 /**
  * Mock HTTP client for testing. Does send actual HTTP requests.
  */
-class MockHttpClient extends HttpClient
+final class MockHttpClient extends HttpClient
 {
     /** @var MockHttpHandler */
     private $mockHandler;
@@ -58,7 +58,7 @@ class MockHttpClient extends HttpClient
         HttpResponse $response,
         string $method = HttpRequest::METHOD_GET
     ): static {
-        $this->mockHandler->addMockResponse($uri, $response, $method);
+        $this->mockHandler->addMockRequest(new HttpRequest($method, $uri), $response);
         return $this;
     }
 }

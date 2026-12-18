@@ -6,7 +6,7 @@ use Slim\Psr7\Uri;
 /**
  * Middleware to proxy requests through a proxy.
  */
-class ProxyMiddleware implements MiddlewareInterface {
+final class ProxyMiddleware implements MiddlewareInterface {
 
 
     /**
@@ -18,10 +18,11 @@ class ProxyMiddleware implements MiddlewareInterface {
     /**
      * @inheritdoc
      */
+    #[\Override]
     public function __invoke(HttpRequest $request, callable $next): HttpResponse
     {
         $this->alterRequest($request);
-        return $next($request, $next);
+        return $next($request);
     }
 
     /**
@@ -48,7 +49,7 @@ class ProxyMiddleware implements MiddlewareInterface {
             $requestUri = $requestUri->withPort($parsedProxy["port"]);
         }
 
-        $request->setUrl($requestUri);
+        $request->setUrl((string)$requestUri);
         $request->setHeader("Host", $originalUri->getHost());
         $request->setProxiedToUri($originalUri);
     }

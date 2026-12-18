@@ -79,7 +79,7 @@ trait MockHttpRequestTrait {
      * Add a mocked request/response combo.
      *
      * @param HttpRequest|string $request
-     * @param HttpResponse|MockResponseSequence|array $response
+     * @param HttpResponse|MockResponseSequence|string|array|null|callable(HttpRequest): HttpResponse $response
      * @return $this
      */
     public function addMockRequest($request, $response) {

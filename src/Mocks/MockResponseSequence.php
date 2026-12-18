@@ -12,7 +12,7 @@ use Garden\Http\HttpResponse;
 /**
  * Holds onto an expected sequence of responses.
  */
-class MockResponseSequence {
+final class MockResponseSequence {
 
     /** @var HttpResponse[] */
     private array $responseQueue = [];

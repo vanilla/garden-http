@@ -152,7 +152,7 @@ class HttpClient {
      * @param array $options The options that were sent with the request.
      * @throws HttpResponseException Throws an exception if the settings or options say to throw an exception.
      */
-    public function handleErrorResponse(HttpResponse $response, $options = []) {
+    public function handleErrorResponse(HttpResponse $response, $options = []): void {
         if ($options['throw'] ?? $this->throwExceptions) {
             throw $response->asException();
         }
