@@ -486,7 +486,7 @@ class HttpResponse extends HttpMessage implements
      * @param HttpRequest $request The request that generated this response.
      * @return $this
      */
-    public function setRequest(HttpRequest $request = null)
+    public function setRequest(?HttpRequest $request = null)
     {
         $this->request = $request;
         return $this;

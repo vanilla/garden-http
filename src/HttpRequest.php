@@ -146,7 +146,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
      *
      * @return HttpResponse Returns the response from the API.
      */
-    public function send(HttpHandlerInterface $executor = null): HttpResponse {
+    public function send(?HttpHandlerInterface $executor = null): HttpResponse {
         if ($executor === null) {
             $executor = new CurlHandler();
         }

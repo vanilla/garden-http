@@ -554,7 +554,7 @@ class ConcurrentTest extends TestCase
                 $state->cleaned[] = $key;
             }
         };
-        $unsupported = $this->createMock(HttpHandlerInterface::class);
+        $unsupported = $this->createStub(HttpHandlerInterface::class);
         try {
             HttpClient::concurrent([
                 fn() => $wait('ordinary'),
