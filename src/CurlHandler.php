@@ -32,8 +32,7 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
         if ($this->curl === null) {
             $this->curl = curl_init();
         } elseif (!$request->hasHeader('connection') || strcasecmp($request->getHeader('connection'), 'close') === 0) {
-            // we have a reusable curl instance, but this request doesn't want to be shared. Close it and make a new one
-            curl_close($this->curl);
+            // we have a reusable curl instance, but this request doesn't want to be shared. Discard it and make a new one
             $this->curl = curl_init();
         }
 
@@ -150,10 +149,6 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
      * Closes the cURL handle.
      */
     public function closeConnection() {
-        if ($this->curl) {
-            curl_close($this->curl);
-        }
-
         $this->curl = null;
     }
 
@@ -189,14 +184,8 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
      */
     public function send(HttpRequest $request): HttpResponse {
         $ch = $this->createCurl($request);
-        try {
-            $curlResponse = $this->execCurl($ch);
-            $response = $this->decodeCurlResponse($ch, $curlResponse);
-        } finally {
-            if ($ch !== $this->curl) {
-                curl_close($ch);
-            }
-        }
+        $curlResponse = $this->execCurl($ch);
+        $response = $this->decodeCurlResponse($ch, $curlResponse);
         $response->setRequest($request);
         $request->setResponse($response);
 
@@ -209,14 +198,5 @@ class CurlHandler implements ConcurrentHttpHandlerInterface {
         }
 
         return $response;
-    }
-
-    /**
-     * Destroy any existing cURL handlers when the object is destroyed
-     */
-    public function __destruct() {
-        if ($this->curl) {
-            curl_close($this->curl);
-        }
     }
 }

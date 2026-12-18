@@ -9,12 +9,6 @@
     </MissingOverrideAttribute>
   </file>
   <file src="src/CurlHandler.php">
-    <DeprecatedFunction>
-      <code><![CDATA[curl_close($ch)]]></code>
-      <code><![CDATA[curl_close($this->curl)]]></code>
-      <code><![CDATA[curl_close($this->curl)]]></code>
-      <code><![CDATA[curl_close($this->curl)]]></code>
-    </DeprecatedFunction>
     <DocblockTypeContradiction>
       <code><![CDATA[$this->curl === null]]></code>
     </DocblockTypeContradiction>
@@ -25,7 +19,6 @@
       <code><![CDATA[curl_init()]]></code>
     </FalsableReturnStatement>
     <InvalidArgument>
-      <code><![CDATA[$ch]]></code>
       <code><![CDATA[$ch]]></code>
       <code><![CDATA[$ch]]></code>
       <code><![CDATA[$ch]]></code>
@@ -75,11 +68,6 @@
       <code><![CDATA[curl_init()]]></code>
       <code><![CDATA[curl_init()]]></code>
     </PossiblyFalsePropertyAssignmentValue>
-    <PossiblyInvalidArgument>
-      <code><![CDATA[$this->curl]]></code>
-      <code><![CDATA[$this->curl]]></code>
-      <code><![CDATA[$this->curl]]></code>
-    </PossiblyInvalidArgument>
     <PossiblyNullPropertyAssignmentValue>
       <code><![CDATA[null]]></code>
       <code><![CDATA[null]]></code>
@@ -87,10 +75,6 @@
     <RedundantCast>
       <code><![CDATA[(string)$body]]></code>
     </RedundantCast>
-    <RedundantConditionGivenDocblockType>
-      <code><![CDATA[$this->curl]]></code>
-      <code><![CDATA[$this->curl]]></code>
-    </RedundantConditionGivenDocblockType>
     <TaintedFile>
       <code><![CDATA[curl_setopt($ch, CURLOPT_URL, $request->getUrl())]]></code>
     </TaintedFile>
