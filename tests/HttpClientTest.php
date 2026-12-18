@@ -59,9 +59,9 @@ class HttpClientTest extends TestCase
      * Test that setting an HTTP method name sends a request of that type properly.
      *
      * @param string $method The HTTP method to test.
-     * @dataProvider provideMethods
      * @throws \Exception Throws an exception when the returned data is a string.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('provideMethods')]
     public function testHttpMethodNames($method)
     {
         $api = $this->getApi()->setThrowExceptions(false);
@@ -202,7 +202,7 @@ class HttpClientTest extends TestCase
      *
      * @return array Returns a data provider array of HTTP methods.
      */
-    public function provideMethods()
+    public static function provideMethods()
     {
         $arr = [
             HttpRequest::METHOD_GET => [HttpRequest::METHOD_GET],

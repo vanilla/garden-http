@@ -11,6 +11,8 @@ use Psr\Http\Message\ResponseInterface;
 
 /**
  * Representation of an outgoing, server-side response.
+ *
+ * @template-implements \ArrayAccess<array-key, mixed>
  */
 class HttpResponse extends HttpMessage implements
     \ArrayAccess,
@@ -35,7 +37,7 @@ class HttpResponse extends HttpMessage implements
     protected $rawBody;
 
     /**
-     * @var HttpRequest
+     * @var HttpRequest|null
      */
     protected $request;
 
@@ -123,16 +125,17 @@ class HttpResponse extends HttpMessage implements
      * Gets the body of the response, decoded according to its content type.
      *
      * @return mixed Returns the http response body, decoded according to its content type.
+     *
+     * @psalm-suppress LessSpecificImplementedReturnType
+     * Returns the decoded body by design instead of the PSR-7 stream.
      */
+    #[\Override]
     public function getBody()
     {
-        if (!isset($this->body)) {
+        if ($this->body === null) {
             $contentType = $this->getHeader("Content-Type");
 
-            if (
-                !is_null($this->rawBody) &&
-                stripos($contentType, "application/json") !== false
-            ) {
+            if (stripos($contentType, "application/json") !== false) {
                 $this->body = json_decode($this->rawBody, true);
             } else {
                 $this->body = $this->rawBody;
@@ -149,20 +152,23 @@ class HttpResponse extends HttpMessage implements
      * @param mixed $body The new body.
      * @return $this
      */
+    #[\Override]
     public function setBody($body)
     {
         if (is_string($body) || is_null($body)) {
-            $this->rawBody = $this->body = $body;
+            $this->body = $body;
+            $this->rawBody = $body ?? '';
         } elseif (
             is_array($body) ||
             is_bool($body) ||
             is_numeric($body) ||
             $body instanceof \JsonSerializable
         ) {
-            $this->rawBody = json_encode(
+            $encodedBody = json_encode(
                 $body,
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
             );
+            $this->rawBody = $encodedBody === false ? '' : $encodedBody;
             $this->body = $body;
         } else {
             $this->rawBody = "";
@@ -188,6 +194,7 @@ class HttpResponse extends HttpMessage implements
      *
      * @return HttpResponse Returns `$this` for fluent calls.
      */
+    #[\Override]
     public function setHeaders($headers)
     {
         parent::setHeaders($headers);
@@ -214,7 +221,7 @@ class HttpResponse extends HttpMessage implements
     {
         $pattern =
             "`^" . str_ireplace("x", "\d", preg_quote($class, "`")) . '$`';
-        $result = preg_match($pattern, $this->statusCode);
+        $result = preg_match($pattern, (string)($this->statusCode ?? 0));
 
         return $result === 1;
     }
@@ -243,8 +250,9 @@ class HttpResponse extends HttpMessage implements
      * Set the raw body of the response.
      *
      * @param string $body The new raw body.
+     * @return static Returns `$this` for fluent calls.
      */
-    public function setRawBody(string $body)
+    public function setRawBody(string $body): static
     {
         $this->rawBody = $body;
         $this->body = null;
@@ -284,16 +292,16 @@ class HttpResponse extends HttpMessage implements
         if (
             preg_match(
                 "`(?:HTTP/([\d.]+)\s+)?(\d{3})\s*(.*)`i",
-                $code,
+                (string)$code,
                 $matches
             )
         ) {
             $this->protocolVersion = $matches[1] ?: $this->protocolVersion;
             $code = (int) $matches[2];
-            $reasonPhrase = $reasonPhrase ?: $matches[3];
+            $reasonPhrase = ($reasonPhrase !== null && $reasonPhrase !== '') ? $reasonPhrase : $matches[3];
         }
 
-        if (empty($reasonPhrase) && isset(static::$reasonPhrases[$code])) {
+        if (($reasonPhrase === null || $reasonPhrase === '') && isset(static::$reasonPhrases[$code])) {
             $reasonPhrase = static::$reasonPhrases[$code];
         }
         if (is_numeric($code)) {
@@ -308,6 +316,7 @@ class HttpResponse extends HttpMessage implements
      *
      * @return int Returns the code.
      */
+    #[\Override]
     public function getStatusCode(): int
     {
         return $this->statusCode ?? 200;
@@ -330,6 +339,7 @@ class HttpResponse extends HttpMessage implements
      *
      * @return string Returns the reason phrase.
      */
+    #[\Override]
     public function getReasonPhrase(): string
     {
         if ($this->statusCode === 0 && !empty($this->rawBody)) {
@@ -378,16 +388,16 @@ class HttpResponse extends HttpMessage implements
         }
 
         if (is_string($headers)) {
-            if (
-                preg_match_all(
-                    '`(?:^|\n)(HTTP/[^\r]+)\r\n`',
-                    $headers,
-                    $matches
-                )
-            ) {
-                $firstLine = end($matches[1]);
+            $matchCount = preg_match_all(
+                '`(?:^|\n)(HTTP/[^\r]+)\r\n`',
+                $headers,
+                $matches
+            );
+            if ($matchCount !== false && $matchCount > 0) {
+                $firstLine = (string) end($matches[1]);
             } else {
-                $firstLine = trim(strstr($headers, "\r\n", true));
+                $headerLine = strstr($headers, "\r\n", true);
+                $firstLine = trim($headerLine === false ? '' : $headerLine);
             }
         } else {
             $firstLine = (string) reset($headers);
@@ -412,6 +422,7 @@ class HttpResponse extends HttpMessage implements
      * The return value will be casted to boolean if non-boolean was returned.
      * @link http://php.net/manual/en/arrayaccess.offsetexists.php
      */
+    #[\Override]
     public function offsetExists($offset): bool
     {
         $body = $this->getBody();
@@ -428,6 +439,7 @@ class HttpResponse extends HttpMessage implements
      * @return mixed Can return all value types.
      * @link http://php.net/manual/en/arrayaccess.offsetget.php
      */
+    #[\Override]
     #[\ReturnTypeWillChange]
     public function offsetGet($offset) {
         $this->getBody();
@@ -445,9 +457,11 @@ class HttpResponse extends HttpMessage implements
      * @param mixed $value The value to set.
      * @link http://php.net/manual/en/arrayaccess.offsetset.php
      */
+    #[\Override]
     #[\ReturnTypeWillChange]
     public function offsetSet($offset, $value) {
         $this->getBody();
+        assert(is_array($this->body));
         if (is_null($offset)) {
             $this->body[] = $value;
         } else {
@@ -464,6 +478,7 @@ class HttpResponse extends HttpMessage implements
      * @param mixed $offset The offset to unset.
      * @link http://php.net/manual/en/arrayaccess.offsetunset.php
      */
+    #[\Override]
     #[\ReturnTypeWillChange]
     public function offsetUnset($offset) {
         $this->getBody();
@@ -486,7 +501,7 @@ class HttpResponse extends HttpMessage implements
      * @param HttpRequest $request The request that generated this response.
      * @return $this
      */
-    public function setRequest(HttpRequest $request = null)
+    public function setRequest(?HttpRequest $request = null)
     {
         $this->request = $request;
         return $this;
@@ -549,6 +564,7 @@ class HttpResponse extends HttpMessage implements
      *
      * @return array
      */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return [
@@ -564,6 +580,7 @@ class HttpResponse extends HttpMessage implements
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withStatus($code, $reasonPhrase = "")
     {
         $cloned = clone $this;

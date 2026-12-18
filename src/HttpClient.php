@@ -56,7 +56,7 @@ class HttpClient {
      * @param string $baseUrl The base URL prefix of the API.
      * @param HttpHandlerInterface The handler that will send the actual requests.
      */
-    public function __construct(string $baseUrl = '', HttpHandlerInterface $handler = null) {
+    public function __construct(string $baseUrl = '', ?HttpHandlerInterface $handler = null) {
         $this->baseUrl = $baseUrl;
         $this->setHandler($handler === null ? new CurlHandler() : $handler);
         $this->setDefaultHeader('User-Agent', 'garden-http/2 (HttpRequest)');
@@ -152,7 +152,7 @@ class HttpClient {
      * @param array $options The options that were sent with the request.
      * @throws HttpResponseException Throws an exception if the settings or options say to throw an exception.
      */
-    public function handleErrorResponse(HttpResponse $response, $options = []) {
+    public function handleErrorResponse(HttpResponse $response, $options = []): void {
         if ($options['throw'] ?? $this->throwExceptions) {
             throw $response->asException();
         }

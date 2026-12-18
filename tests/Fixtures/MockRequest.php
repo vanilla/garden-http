@@ -20,7 +20,7 @@ class MockRequest extends HttpRequest {
      *
      * @return HttpResponse Returns an response.
      */
-    public function send(HttpHandlerInterface $handler = null): HttpResponse {
+    public function send(?HttpHandlerInterface $handler = null): HttpResponse {
         return static::echoRequest($this);
     }
 

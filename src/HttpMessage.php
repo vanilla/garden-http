@@ -20,7 +20,7 @@ abstract class HttpMessage implements MessageInterface {
     /// Properties ///
 
     /**
-     * @var string|array The body of the message.
+     * @var mixed The body of the message.
      */
     protected $body;
 
@@ -72,6 +72,7 @@ abstract class HttpMessage implements MessageInterface {
      * @param string $name Case-insensitive header field name.
      * @return string
      */
+    #[\Override]
     public function getHeader($name): string {
         $lines = $this->getHeaderLines($name);
         return implode(',', $lines);
@@ -101,6 +102,7 @@ abstract class HttpMessage implements MessageInterface {
      * @return array Returns an associative array of the message's headers.
      * Each key is a header name, and each value is an an array of strings.
      */
+    #[\Override]
     public function getHeaders(): array {
         $result = [];
 
@@ -168,7 +170,7 @@ abstract class HttpMessage implements MessageInterface {
                     // Strip the status line and restart.
                     $result = [];
                     continue;
-                } elseif (strstr($line, ': ')) {
+                } elseif (strstr($line, ': ') !== false) {
                     [$key, $line] = explode(': ', $line);
                 } else {
                     continue;
@@ -191,7 +193,11 @@ abstract class HttpMessage implements MessageInterface {
      * @return bool Returns true if any header names match the given header
      *     name using a case-insensitive string comparison. Returns false if
      *     no matching header name is found in the message.
+     *
+     * @psalm-suppress ParamNameMismatch
+     * Keeps the historical $header parameter name; PSR-7 MessageInterface calls it $name.
      */
+    #[\Override]
     public function hasHeader($header): bool {
         return !empty($this->headers[strtolower($header)]);
     }
@@ -221,6 +227,7 @@ abstract class HttpMessage implements MessageInterface {
      *
      * @return string Returns the current HTTP protocol version.
      */
+    #[\Override]
     public function getProtocolVersion(): string {
         return $this->protocolVersion;
     }
@@ -244,6 +251,7 @@ abstract class HttpMessage implements MessageInterface {
      *
      * @return string|array Returns the body.
      */
+    #[\Override]
     public function getBody() {
         return $this->body;
     }
@@ -262,6 +270,7 @@ abstract class HttpMessage implements MessageInterface {
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withProtocolVersion($version): self {
         $cloned = clone $this;
         $cloned->protocolVersion = $version;
@@ -271,7 +280,8 @@ abstract class HttpMessage implements MessageInterface {
     /**
      * @inheritDoc
      */
-    public function getHeaderLine($name) {
+    #[\Override]
+    public function getHeaderLine(string $name) {
         $headerLines = $this->getHeaderLines($name);
         return implode(",", $headerLines);
     }
@@ -279,6 +289,7 @@ abstract class HttpMessage implements MessageInterface {
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withHeader($name, $value) {
         $cloned = clone $this;
         $cloned->setHeader($name, $value);
@@ -288,15 +299,19 @@ abstract class HttpMessage implements MessageInterface {
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withAddedHeader($name, $value) {
         $cloned = clone $this;
-        $cloned->addHeader($name, $value);
+        foreach ((array)$value as $headerValue) {
+            $cloned->addHeader($name, $headerValue);
+        }
         return $cloned;
     }
 
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withoutHeader($name) {
         $cloned = clone $this;
         unset($cloned->headers[$name]);
@@ -307,6 +322,7 @@ abstract class HttpMessage implements MessageInterface {
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withBody(StreamInterface $body) {
         $cloned = clone $this;
         $cloned->setBody($body->getContents());

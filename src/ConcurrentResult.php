@@ -16,7 +16,7 @@ namespace Garden\Http;
  * @template TKey of array-key
  * @template-covariant TValue
  */
-class ConcurrentResult implements \Countable
+final class ConcurrentResult implements \Countable
 {
     /** @var list<TKey> */
     private readonly array $keys;
@@ -182,6 +182,7 @@ class ConcurrentResult implements \Countable
      *
      * @return int
      */
+    #[\Override]
     public function count(): int
     {
         return count($this->keys);

@@ -15,7 +15,7 @@ use PHPUnit\Framework\Assert;
 /**
  * Handler for mock http requests. Never makes any actual network requests.
  */
-class MockHttpHandler implements ConcurrentHttpHandlerInterface {
+final class MockHttpHandler implements ConcurrentHttpHandlerInterface {
 
     use MockHttpRequestTrait;
 
@@ -28,6 +28,7 @@ class MockHttpHandler implements ConcurrentHttpHandlerInterface {
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function send(HttpRequest $request): HttpResponse {
         $response = $this->dispatchMockRequest($request);
         $response->setRequest($request);
@@ -130,7 +131,7 @@ class MockHttpHandler implements ConcurrentHttpHandlerInterface {
         }
 
         if ($matchingRequest instanceof HttpRequest) {
-            Assert::fail("Expected to find no matching request but instead a matching request \"{$request->getMethod()}{$request->getUrl()}\" was found.");
+            Assert::fail("Expected to find no matching request but instead a matching request \"{$matchingRequest->getMethod()}{$matchingRequest->getUrl()}\" was found.");
         }
     }
 

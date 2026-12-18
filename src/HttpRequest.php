@@ -15,23 +15,26 @@ use Slim\Psr7\Factory\UriFactory;
 
 /**
  * Representation of an outgoing, client-side request.
+ *
+ * @psalm-suppress ClassMustBeFinal
+ * Extensible entry class: downstream clients subclass HttpRequest (e.g. the test Fixtures\MockRequest).
  */
 class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInterface {
     /// Constants ///
 
-    public const OPT_TIMEOUT = "timeout";
-    public const OPT_CONNECT_TIMEOUT = "connectTimeout";
-    public const OPT_VERIFY_PEER = "verifyPeer";
-    public const OPT_PROTOCOL_VERSION = "protocolVersion";
-    public const OPT_AUTH = "auth";
+    public const string OPT_TIMEOUT = "timeout";
+    public const string OPT_CONNECT_TIMEOUT = "connectTimeout";
+    public const string OPT_VERIFY_PEER = "verifyPeer";
+    public const string OPT_PROTOCOL_VERSION = "protocolVersion";
+    public const string OPT_AUTH = "auth";
 
-    const METHOD_DELETE = 'DELETE';
-    const METHOD_GET = 'GET';
-    const METHOD_HEAD = 'HEAD';
-    const METHOD_OPTIONS = 'OPTIONS';
-    const METHOD_PATCH = 'PATCH';
-    const METHOD_POST = 'POST';
-    const METHOD_PUT = 'PUT';
+    public const string METHOD_DELETE = 'DELETE';
+    public const string METHOD_GET = 'GET';
+    public const string METHOD_HEAD = 'HEAD';
+    public const string METHOD_OPTIONS = 'OPTIONS';
+    public const string METHOD_PATCH = 'PATCH';
+    public const string METHOD_POST = 'POST';
+    public const string METHOD_PUT = 'PUT';
 
     /// Properties ///
 
@@ -41,8 +44,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
     protected $method;
 
     /**
-     * @var string The URL of the request.
-     * @deprecated Use $uri instead.
+     * @var string The URL of the request, kept in sync with $uri.
      */
     protected $url;
 
@@ -146,13 +148,14 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
      *
      * @return HttpResponse Returns the response from the API.
      */
-    public function send(HttpHandlerInterface $executor = null): HttpResponse {
+    public function send(?HttpHandlerInterface $executor = null): HttpResponse {
         if ($executor === null) {
             $executor = new CurlHandler();
         }
 
-        if (MockHttpHandler::getMock() !== null) {
-            $executor = MockHttpHandler::getMock();
+        $mockHandler = MockHttpHandler::getMock();
+        if ($mockHandler !== null) {
+            $executor = $mockHandler;
         }
 
         CurlMultiScheduler::assertConcurrentHandler($executor);
@@ -167,6 +170,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
      *
      * @return string Returns the HTTP method.
      */
+    #[\Override]
     public function getMethod(): string {
         return $this->method;
     }
@@ -270,7 +274,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
 
     /**
      * @param int $connectTimeout
-     * @return void
+     * @return HttpRequest Returns `$this` for fluent calls.
      */
     public function setConnectTimeout(int $connectTimeout): HttpRequest {
         $this->connectTimeout = $connectTimeout;
@@ -298,6 +302,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
      *
      * @return array
      */
+    #[\Override]
     public function jsonSerialize(): array {
         return [
             "url" => $this->getUrl(),
@@ -314,6 +319,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function getRequestTarget(): string {
         $uri = $this->getUri();
         $path = $uri->getPath();
@@ -330,6 +336,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withRequestTarget($requestTarget) {
         $uri = $this->getUri();
         $pieces = parse_url($requestTarget);
@@ -347,6 +354,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withMethod($method) {
         $cloned = clone $this;
         $cloned->setMethod($method);
@@ -356,6 +364,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function getUri(): UriInterface {
         return $this->uri;
     }
@@ -363,6 +372,7 @@ class HttpRequest extends HttpMessage implements \JsonSerializable, RequestInter
     /**
      * @inheritDoc
      */
+    #[\Override]
     public function withUri(UriInterface $uri, $preserveHost = false) {
         $cloned = clone $this;
         $cloned->setUrl((string) $uri);

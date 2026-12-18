@@ -40,7 +40,7 @@ class SafeCurlHttpHandlerTest extends TestCase
      *
      * @return string[][]
      */
-    public function provideTestNoExceptionThrownData(): array
+    public static function provideTestNoExceptionThrownData(): array
     {
         return [
             "notUrl" => ["not-a-url"],
@@ -53,8 +53,8 @@ class SafeCurlHttpHandlerTest extends TestCase
      * Test that SafeCurlHttpHandler catches all SafeCurl exceptions and returns a 500 JSON response.
      *
      * @param string $url Url to direct the request to.
-     * @dataProvider provideTestNoExceptionThrownData
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('provideTestNoExceptionThrownData')]
     public function testNoExceptionThrown(string $url): void
     {
         $request = new HttpRequest(HttpRequest::METHOD_POST, $url, "don't throw an error.");

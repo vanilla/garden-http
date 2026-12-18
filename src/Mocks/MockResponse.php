@@ -12,7 +12,7 @@ use Garden\Http\HttpResponse;
 /**
  * Simplified mock response.
  */
-class MockResponse extends HttpResponse {
+final class MockResponse extends HttpResponse {
 
     /**
      * @return MockResponseSequence
@@ -47,6 +47,7 @@ class MockResponse extends HttpResponse {
      * @return MockResponse
      */
     public static function json($body): MockResponse {
-        return new MockResponse(200, ['content-type' => 'application/json'], json_encode($body));
+        $json = json_encode($body);
+        return new MockResponse(200, ['content-type' => 'application/json'], $json === false ? '' : $json);
     }
 }

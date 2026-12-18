@@ -20,7 +20,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                php-version: ["8.1", "8.2", "8.3"]
+                php-version: ["8.3", "8.4", "8.5", "8.6"]
         steps:
             - uses: actions/checkout@v3
             - name: Installing PHP ${{ matrix.php-version }}
@@ -35,3 +35,5 @@ jobs:
               run: sleep 10s
             - name: PHPUnit
               run: ./vendor/bin/phpunit -c ./tests/phpunit.xml.dist
+            - name: Static Analysis
+              run: ./vendor/bin/psalm

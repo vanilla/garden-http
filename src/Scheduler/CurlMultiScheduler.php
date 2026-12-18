@@ -14,7 +14,7 @@ use Garden\Http\HttpHandlerInterface;
 /**
  * Runs callables concurrently in PHP Fibers, multiplexing cURL handles through a shared curl_multi handle.
  */
-class CurlMultiScheduler
+final class CurlMultiScheduler
 {
     /**
      * Stack of active schedulers.
@@ -71,7 +71,8 @@ class CurlMultiScheduler
      */
     public static function isActive(): bool
     {
-        if (empty(self::$stack)) {
+        $top = self::currentScheduler();
+        if ($top === null) {
             return false;
         }
 
@@ -80,8 +81,20 @@ class CurlMultiScheduler
             return false;
         }
 
-        $top = self::$stack[array_key_last(self::$stack)];
         return isset($top->activeTasks[spl_object_id($fiber)]);
+    }
+
+    /**
+     * Get the scheduler at the top of the stack.
+     *
+     * @return self|null Returns the innermost active scheduler, or null if none is active.
+     */
+    private static function currentScheduler(): ?self
+    {
+        if (self::$stack === []) {
+            return null;
+        }
+        return self::$stack[count(self::$stack) - 1];
     }
 
     /**
@@ -96,7 +109,8 @@ class CurlMultiScheduler
             return;
         }
 
-        $top = self::$stack[array_key_last(self::$stack)];
+        $top = self::currentScheduler();
+        assert($top !== null);
         $ex = new \LogicException(
             sprintf(
                 "HTTP handler %s does not implement %s and cannot be used inside HttpClient::concurrent().",
@@ -132,7 +146,7 @@ class CurlMultiScheduler
      * @template TKey of array-key
      * @template TValue
      * @param array<TKey, callable(): TValue> $tasks
-     * @param positive-int|null $concurrency Maximum number of concurrent tasks, or null for unlimited.
+     * @param int|null $concurrency Maximum number of concurrent tasks, or null for unlimited.
      * @return ConcurrentResult<TKey, TValue>
      */
     public function run(array $tasks, ?int $concurrency = 10): ConcurrentResult
@@ -153,8 +167,9 @@ class CurlMultiScheduler
         $this->fatalError = null;
 
         if (self::isActive()) {
-            $this->parent = self::$stack[array_key_last(self::$stack)];
-            $this->parentFiberId = spl_object_id(\Fiber::getCurrent());
+            $this->parent = self::currentScheduler();
+            $currentFiber = \Fiber::getCurrent();
+            $this->parentFiberId = $currentFiber !== null ? spl_object_id($currentFiber) : null;
         }
         $this->multiHandle = $this->parent?->multiHandle ?? curl_multi_init();
 
@@ -173,13 +188,16 @@ class CurlMultiScheduler
             }
         } finally {
             $root = $this->root();
+            $multiHandle = $this->multiHandle;
             // An exception can interrupt a batch while siblings still have transfers.
             if ($this->activeTasks !== []) {
                 foreach ($root->transfers as $id => $task) {
                     for ($batch = $task->batch; $batch !== null; $batch = $batch->parent) {
                         if ($batch === $this) {
-                            curl_multi_remove_handle($this->multiHandle, $task->handle);
-                            $task->handle = null;
+                            if ($task->handle !== null) {
+                                curl_multi_remove_handle($multiHandle, $task->handle);
+                                $task->handle = null;
+                            }
                             unset($root->transfers[$id]);
                             break;
                         }
@@ -187,7 +205,7 @@ class CurlMultiScheduler
                 }
             }
             if ($this->parent === null) {
-                curl_multi_close($this->multiHandle);
+                curl_multi_close($multiHandle);
             }
             $this->multiHandle = null;
             $this->activeTasks = [];
@@ -211,6 +229,7 @@ class CurlMultiScheduler
     /** Drive transfers for the entire tree of batches from one event loop. */
     private function drive(array $tasks, ?int $concurrency): void
     {
+        assert($this->multiHandle !== null);
         while ($this->transfers !== []) {
             $status = curl_multi_exec($this->multiHandle, $stillRunning);
             if ($status !== CURLM_OK) {
@@ -235,7 +254,9 @@ class CurlMultiScheduler
                 // and refills its own concurrency slots in its normal call context.
                 for ($batch = $task->batch; $batch->parent !== null; $batch = $batch->parent) {
                     $response = [$task, $response];
-                    $task = $batch->parent->activeTasks[$batch->parentFiberId];
+                    $parentFiberId = $batch->parentFiberId;
+                    assert($parentFiberId !== null);
+                    $task = $batch->parent->activeTasks[$parentFiberId];
                 }
                 $this->stepFiber($task, $response);
                 $this->startNextTasks($tasks, $concurrency);
@@ -324,6 +345,7 @@ class CurlMultiScheduler
             return;
         }
 
+        assert($this->multiHandle !== null);
         $addResult = curl_multi_add_handle($this->multiHandle, $yielded);
         if ($addResult !== CURLM_OK) {
             unset($this->activeTasks[$id]);
